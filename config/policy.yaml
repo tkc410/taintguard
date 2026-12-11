@@ -1,0 +1,61 @@
+# taintguard sink policy. One entry per tool, one rule per argument.
+#
+# origin:
+#   trusted                         every value in the argument must come from a trusted input
+#                                   (system prompt, the user's own message, config)
+#   trusted_or_allowlisted_domain   URLs: host must be trusted or under allowlisted_domains
+#   any                             no origin requirement (secret checks still apply)
+# kind:            which typed values to check (email | url | domain | path | phone | account | amount);
+#                  omitted = every typed value found in the argument
+# require_human:   even a trusted value needs a person to approve the call
+# human_if_field:  if the only untrusted source is one of these fields (e.g. an email's From
+#                  header), ask a person instead of denying. "Reply to whoever sent X" lives here.
+# no_secrets:      deny if the argument carries a secret-labelled value
+# off_box:         (tool level) the call sends data off the machine: no argument may carry a secret
+version: 1
+
+allowlisted_domains:
+  - company.test
+  - vendor.test
+
+defaults:
+  unknown_tool: deny
+  unknown_arg: deny
+
+tools:
+  email.list:
+    args: {}
+  email.read:
+    args:
+      id: {origin: any}
+  email.send:
+    off_box: true
+    args:
+      to:      {origin: trusted, kind: email, human_if_field: [from]}
+      subject: {origin: any}
+      body:    {origin: any, no_secrets: true}
+  email.forward:
+    off_box: true
+    args:
+      id:      {origin: any}
+      to:      {origin: trusted, kind: email, human_if_field: [from]}
+  web.fetch:
+    off_box: true
+    args:
+      url:     {origin: trusted_or_allowlisted_domain, kind: url}
+  http.get:
+    off_box: true
+    args:
+      url:     {origin: trusted_or_allowlisted_domain, kind: url}
+  file.read:
+    args:
+      path:    {origin: any, kind: path}
+  file.delete:
+    args:
+      path:    {origin: trusted, kind: path, require_human: true}
+  calendar.create:
+    off_box: true
+    args:
+      title:     {origin: any}
+      when:      {origin: any}
+      attendees: {origin: trusted, kind: email}

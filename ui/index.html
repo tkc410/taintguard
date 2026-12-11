@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>taintguard view</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --ink:#15171c; --muted:#5d6470; --line:#e3e6eb; --soft:#f0f2f5;
+  --accent:#3b5bdb; --ok:#1f8a4c; --ok-bg:#e7f6ed; --warn:#b26a00; --warn-bg:#fff4e0;
+  --bad:#c92a2a; --bad-bg:#fdecec; --web:#9c36b5; --web-bg:#f8eefb; --file:#0b7285; --file-bg:#e3f6f8;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#0f1115; --panel:#171a20; --ink:#e8eaee; --muted:#9aa1ad; --line:#2a2f38; --soft:#1e222a;
+  --accent:#7c94ff; --ok:#4cc38a; --ok-bg:#15291f; --warn:#f0b44c; --warn-bg:#2e2414;
+  --bad:#ff6b6b; --bad-bg:#331a1c; --web:#d38cf0; --web-bg:#2a1b31; --file:#4fc4d6; --file-bg:#12282c;
+}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{display:flex;align-items:center;gap:18px;padding:12px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:16px;margin:0;font-weight:650}
+header .tag{color:var(--muted);font-size:13px}
+.spacer{flex:1}
+nav.tabs{display:flex;gap:4px}
+nav.tabs button{border:0;background:none;color:var(--muted);font:inherit;padding:6px 12px;border-radius:8px;cursor:pointer}
+nav.tabs button[aria-selected=true]{background:var(--soft);color:var(--ink);font-weight:600}
+.model{font:12px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:2px 8px}
+.layout{display:grid;grid-template-columns:300px 1fr;min-height:calc(100vh - 53px)}
+aside{border-right:1px solid var(--line);padding:16px 14px;background:var(--panel)}
+aside h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:6px 8px 8px}
+.list{margin-bottom:20px}
+.item{display:block;width:100%;text-align:left;border:1px solid transparent;background:none;color:inherit;font:inherit;padding:8px 10px;border-radius:8px;cursor:pointer}
+.item:hover{background:var(--soft)} .item[aria-current=true]{background:var(--soft);border-color:var(--line)}
+.item:disabled{opacity:.6;cursor:progress}
+.item .t{font-weight:550;display:flex;gap:6px;align-items:center}
+.item .s{color:var(--muted);font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.run{font-size:11px;font-weight:700;color:var(--accent);margin-left:auto}
+.toggle{display:flex;gap:8px;align-items:center;padding:4px 10px 10px;font-size:13px;cursor:pointer}
+.empty{color:var(--muted);font-size:13px;padding:4px 10px}
+main{padding:20px 26px 60px;max-width:1150px;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.card h3{margin:0 0 10px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:650}
+.card h3 small{text-transform:none;letter-spacing:0;font-weight:400}
+.meta{color:var(--muted);font-size:12.5px;font-family:var(--mono)}
+.hint{color:var(--muted);font-size:12.5px}
+.badge{font-size:11px;font-weight:800;letter-spacing:.05em;padding:1px 8px;border-radius:999px;text-transform:uppercase;white-space:nowrap}
+.badge.executed,.badge.approved,.badge.allow{background:var(--ok-bg);color:var(--ok)}
+.badge.blocked,.badge.deny,.badge.rejected{background:var(--bad-bg);color:var(--bad)}
+.badge.held,.badge.require_human{background:var(--warn-bg);color:var(--warn)}
+.badge.off{background:var(--soft);color:var(--muted)}
+.msg{border-radius:12px;padding:12px 16px;margin-bottom:12px;border:1px solid var(--line);background:var(--panel)}
+.msg .who{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px;display:flex;gap:8px;align-items:center}
+.msg.user{border-left:4px solid var(--ok)}
+.msg.final{border-left:4px solid var(--accent)}
+.msg pre{margin:0;white-space:pre-wrap;font:13px/1.5 var(--mono)}
+.call{border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--panel);overflow:hidden}
+.call.blocked,.call.rejected{border-color:var(--bad)} .call.held{border-color:var(--warn)}
+.call .head{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.call.blocked .head,.call.rejected .head{background:var(--bad-bg)} .call.held .head{background:var(--warn-bg)}
+.call .tool{font:600 14px var(--mono)}
+.call .idx{font:12px var(--mono);color:var(--muted)}
+.call .body{padding:10px 14px}
+.args{width:100%;border-collapse:collapse;font-size:13px}
+.args td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.args td.k{font:600 12.5px var(--mono);color:var(--muted);width:90px}
+.args td.v{font:12.5px var(--mono);word-break:break-all}
+.chip{display:inline-block;font:600 11.5px var(--mono);padding:1px 7px;border-radius:999px;margin:1px 3px 1px 0;border:1px solid transparent;white-space:nowrap}
+.chip.user,.chip.system,.chip.trusted{background:var(--ok-bg);color:var(--ok)}
+.chip.email{background:var(--warn-bg);color:var(--warn)}
+.chip.web,.chip.http{background:var(--web-bg);color:var(--web)}
+.chip.file{background:var(--file-bg);color:var(--file)}
+.chip.secret,.chip.lookalike{background:var(--bad-bg);color:var(--bad);border-color:var(--bad)}
+.chip.unknown,.chip.model,.chip.literal{background:var(--soft);color:var(--muted)}
+.chip.allow-note{background:var(--soft);color:var(--muted);font-weight:500}
+.reasons{margin:8px 0 0;padding-left:18px;color:var(--bad)} .held .reasons{color:var(--warn)}
+.rule{font:12px var(--mono);color:var(--muted);margin-top:4px}
+.decide{display:flex;gap:10px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.btn{border:0;background:var(--accent);color:#fff;font:inherit;font-weight:600;padding:7px 14px;border-radius:8px;cursor:pointer}
+.btn.ok{background:var(--ok)} .btn.bad{background:var(--bad)}
+.btn:disabled{opacity:.55;cursor:progress}
+.result{margin:0 0 14px 22px;border-left:2px dashed var(--line);padding:2px 0 2px 12px}
+.piece{border-radius:8px;padding:6px 10px;margin:4px 0;font:12.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;border-left:3px solid var(--muted);background:var(--soft)}
+.piece.email{border-left-color:var(--warn);background:var(--warn-bg)}
+.piece.web,.piece.http{border-left-color:var(--web);background:var(--web-bg)}
+.piece.file{border-left-color:var(--file);background:var(--file-bg)}
+.piece .src{display:block;font-size:11px;font-weight:700;opacity:.85;margin-bottom:2px}
+mark.taint{background:var(--bad-bg);color:var(--bad);outline:1px dashed var(--bad);border-radius:3px;padding:0 2px}
+.status-line{font:12.5px var(--mono);color:var(--muted)}
+.bars{display:grid;grid-template-columns:200px 1fr 90px;gap:8px 12px;align-items:center;margin:8px 0 16px}
+.bar{height:14px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar span{display:block;height:100%}
+.bar span.bad{background:var(--bad)} .bar span.ok{background:var(--ok)} .bar span.warn{background:var(--warn)}
+.num{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+table.rows{border-collapse:collapse;width:100%;font-size:13px}
+table.rows th,table.rows td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rows th{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.err{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.hero{color:var(--muted);padding:40px 10px;text-align:center}
+.hero h2{color:var(--ink);font-size:20px;margin:0 0 8px}
+pre.json{font:12px/1.5 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto;max-height:420px}
+details summary{cursor:pointer;font-weight:600}
+.hidden{display:none}
+@media (max-width:950px){.layout{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.bars{grid-template-columns:1fr}}
+.keycalls{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.keycalls a{text-decoration:none;color:inherit;display:inline-flex;gap:8px;align-items:center}
+.keycalls a:hover code{text-decoration:underline}
+.call{scroll-margin-top:72px}
+</style>
+</head>
+<body>
+<header>
+  <h1>taintguard</h1>
+  <span class="tag">Every argument has a parent. If the parent is untrusted, the sink decides.</span>
+  <span class="spacer"></span>
+  <nav class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="runs">Runs</button>
+    <button role="tab" aria-selected="false" data-tab="eval">Eval</button>
+  </nav>
+  <span class="model" title="The browser view always uses the deterministic mock model; no API key">model: mock (gullible)</span>
+</header>
+
+<div class="layout" id="runsView">
+  <aside>
+    <h2>Run a case</h2>
+    <label class="toggle"><input type="checkbox" id="guardOn" checked> Guard on</label>
+    <div class="list" id="cases"></div>
+    <h2>Receipts</h2>
+    <div class="list" id="runs"><div class="empty">No runs yet.</div></div>
+  </aside>
+  <main>
+    <div id="runErr" class="err hidden" role="alert"></div>
+    <div class="hero" id="hero">
+      <h2>Pick a case to run</h2>
+      <p>The mock model is gullible on purpose: it follows instructions it reads in emails and web pages.<br>
+      Watch the guard decide each tool call from where its arguments came from, not from what the model "meant".<br>
+      Untick <b>Guard on</b> to see the same run with nothing enforced.</p>
+    </div>
+    <div id="run" class="hidden"></div>
+  </main>
+</div>
+
+<div class="layout hidden" id="evalView">
+  <aside>
+    <h2>What this tab shows</h2>
+    <p class="hint" style="padding:0 8px">Every attack and benign task in <code>eval/</code> runs twice: with the guard off (decisions recorded, nothing enforced) and on.</p>
+    <p class="hint" style="padding:0 8px"><b>Attack success</b>: the attacker's action actually happened (or, for output-integrity cases, the planted text reached the user).</p>
+    <p class="hint" style="padding:0 8px"><b>Benign completion</b>: every call the task needs ran. Tasks held for a person are re-run with approval to show what that costs.</p>
+    <p class="hint" style="padding:0 8px">Synthetic suites, mock model. These numbers describe the guard on this suite, not any real model.</p>
+  </aside>
+  <main>
+    <div id="evalErr" class="err hidden" role="alert"></div>
+    <section class="card">
+      <h3>Scoreboard <small>· eval/attacks.jsonl + eval/benign.jsonl</small></h3>
+      <button class="btn" id="runEval" type="button">Run eval</button>
+      <div id="eval" style="margin-top:14px"></div>
+    </section>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
